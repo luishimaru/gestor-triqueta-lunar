@@ -307,11 +307,15 @@
                 </button>
               </div>
 
-              <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center">
+              <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="relative w-full max-w-sm">
                   <i class="fas fa-magnifying-glass absolute left-3.5 top-3.5 text-slate-400"></i>
                   <input v-model="insumoSearchQuery" type="text" placeholder="Buscar materia prima (ej. PLA)..." class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition duration-150">
                 </div>
+                <label v-if="idsInsumosEnDesuso.size > 0" class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer shrink-0">
+                  <input type="checkbox" v-model="verInsumosEnDesuso" class="w-4 h-4 text-indigo-600 rounded border-slate-300">
+                  Mostrar {{ idsInsumosEnDesuso.size }} en desuso (de recetas archivadas)
+                </label>
               </div>
 
               <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -881,14 +885,28 @@
                 </div>
               </div>
 
-              <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 class="font-bold text-emerald-900 text-sm">Reparto de fin de mes (solo encargos e internet)</h3>
-                  <p class="text-xs text-emerald-800 mt-1">Ganancia de {{ money(resumenMes.ganancia) }} después de costos. Las ventas en sitio no entran aquí porque ya se dividen al otro día.</p>
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-5">
+                  <h3 class="font-bold text-emerald-900 text-sm">Reparto de encargos e internet (fin de mes)</h3>
+                  <dl class="mt-3 space-y-1.5 text-sm text-emerald-900">
+                    <div class="flex justify-between gap-3"><dt>Total vendido</dt><dd class="font-mono">{{ money(resumenMes.encargos) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt>Menos costos (inversión que se recupera)</dt><dd class="font-mono">-{{ money(resumenMes.encargos - resumenMes.ganancia) }}</dd></div>
+                    <div class="flex justify-between gap-3 font-bold border-t border-emerald-200 pt-1.5"><dt>Ganancia neta</dt><dd class="font-mono">{{ money(resumenMes.ganancia) }}</dd></div>
+                  </dl>
+                  <div class="flex justify-between items-end gap-3 mt-3">
+                    <span class="text-xs font-semibold text-emerald-800">50% de la ganancia neta para cada uno</span>
+                    <span class="text-2xl font-bold font-mono text-emerald-900">{{ money(Math.round(resumenMes.ganancia / 2)) }}</span>
+                  </div>
                 </div>
-                <div class="sm:text-right shrink-0">
-                  <span class="text-xs font-semibold text-emerald-800 block">50% para cada uno</span>
-                  <span class="text-2xl font-bold font-mono text-emerald-900">{{ money(Math.round(resumenMes.ganancia / 2)) }}</span>
+                <div class="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+                  <div>
+                    <h3 class="font-bold text-slate-900 text-sm">Reparto de ventas en sitio (al otro día)</h3>
+                    <p class="text-xs text-slate-500 mt-2">Se divide el total vendido, sin descontar insumos. Por eso no se mezcla con la ganancia neta de los encargos.</p>
+                  </div>
+                  <div class="flex justify-between items-end gap-3 mt-3">
+                    <span class="text-xs font-semibold text-slate-600">50% del total para cada uno</span>
+                    <span class="text-2xl font-bold font-mono text-slate-900">{{ money(Math.round(resumenMes.sitio / 2)) }}</span>
+                  </div>
                 </div>
               </div>
               <p v-if="abonosAbiertos > 0" class="text-xs text-slate-500">Hay {{ money(abonosAbiertos) }} en abonos de pedidos abiertos. Se suman al mes en que factures cada pedido.</p>
@@ -960,13 +978,14 @@
                     <div class="overflow-x-auto">
                       <table class="w-full text-left text-sm">
                         <thead class="bg-slate-50 text-[10px] uppercase text-slate-500 font-bold border-y border-slate-200">
-                          <tr><th class="px-5 py-3">Mes</th><th class="px-5 py-3 text-right">En sitio</th><th class="px-5 py-3 text-right">Encargos</th><th class="px-5 py-3 text-right">Total empresa</th></tr>
+                          <tr><th class="px-5 py-3">Mes</th><th class="px-5 py-3 text-right">En sitio</th><th class="px-5 py-3 text-right">Encargos</th><th class="px-5 py-3 text-right">Ganancia neta encargos</th><th class="px-5 py-3 text-right">Total empresa</th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                           <tr v-for="m in resumenPorMes" :key="m.clave" @click="mesContable = m.clave" class="cursor-pointer hover:bg-slate-50/80" :class="{'bg-indigo-50': m.clave === mesContable}">
                             <td class="px-5 py-3 font-medium text-slate-700 whitespace-nowrap">{{ nombreMes(m.clave) }}</td>
                             <td class="px-5 py-3 text-right font-mono text-slate-600">{{ money(m.sitio) }}</td>
                             <td class="px-5 py-3 text-right font-mono text-slate-600">{{ money(m.encargos) }}</td>
+                            <td class="px-5 py-3 text-right font-mono text-emerald-700">{{ money(m.ganancia) }}</td>
                             <td class="px-5 py-3 text-right font-mono font-bold text-slate-800">{{ money(m.total) }}</td>
                           </tr>
                         </tbody>
@@ -1965,10 +1984,20 @@
             return ((prod.precio_venta - cost) / prod.precio_venta) * 100;
           }
 
+          // Insumos manuales que solo aparecen en recetas archivadas: se ocultan de la lista, no se borran.
+          const verInsumosEnDesuso = ref(false);
+          const idsInsumosEnDesuso = computed(() => {
+            const idsDe = lista => new Set(lista.flatMap(p => (p.receta || []).map(r => r.insumoId)));
+            const activos = idsDe(productos.value.filter(p => !p.archivado));
+            const archivados = idsDe(productos.value.filter(p => p.archivado));
+            return new Set(insumos.value.filter(i => i.control_manual && archivados.has(i.id) && !activos.has(i.id)).map(i => i.id));
+          });
+
           const filteredInsumos = computed(() => {
-            if (!insumoSearchQuery.value.trim()) return insumos.value;
+            const visibles = insumos.value.filter(i => verInsumosEnDesuso.value || !idsInsumosEnDesuso.value.has(i.id));
+            if (!insumoSearchQuery.value.trim()) return visibles;
             const q = insumoSearchQuery.value.toLowerCase();
-            return insumos.value.filter(i => i.nombre.toLowerCase().includes(q) || i.id.toLowerCase().includes(q));
+            return visibles.filter(i => i.nombre.toLowerCase().includes(q) || i.id.toLowerCase().includes(q));
           });
 
           const filteredPOSProducts = computed(() => {
@@ -3540,6 +3569,8 @@
             calculateTotalProductCost,
             calculateProfitPercentage,
             filteredInsumos,
+            verInsumosEnDesuso,
+            idsInsumosEnDesuso,
             filteredPOSProducts,
             modalCalculatedTotalCost,
             modalCalculatedProfitPercent,
