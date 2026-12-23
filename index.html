@@ -334,10 +334,10 @@
                           No hay insumos registrados que coincidan con la búsqueda.
                         </td>
                       </tr>
-                      <tr v-for="insumo in filteredInsumos" :key="insumo.id" class="hover:bg-slate-50/40 transition duration-150" :class="{'bg-red-50/20': insumo.stock_actual <= insumo.stock_minimo}">
+                      <tr v-for="insumo in filteredInsumos" :key="insumo.id" class="hover:bg-slate-50/40 transition duration-150" :class="{'bg-red-50/20': stockBajo(insumo)}">
                         <td class="py-4.5 px-6">
                           <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 font-bold" :class="{'bg-red-100/60 text-red-600': insumo.stock_actual <= insumo.stock_minimo}">
+                            <div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 font-bold" :class="{'bg-red-100/60 text-red-600': stockBajo(insumo)}">
                               <i class="fas fa-box text-sm"></i>
                             </div>
                             <div>
@@ -355,12 +355,13 @@
                           ${{ (insumo.costo_por_unidad || 0).toFixed(4) }}
                         </td>
                         <td class="py-4.5 px-6 text-center">
-                          <span class="font-mono font-bold text-sm" :class="insumo.stock_actual <= insumo.stock_minimo ? 'text-red-600' : 'text-slate-800'">
+                          <span v-if="insumo.control_manual" class="inline-block bg-sky-100 text-sky-700 text-[11px] px-2 py-0.5 rounded font-bold" title="No se descuenta ni bloquea ventas. Solo aporta su costo a las recetas.">Manual</span>
+                          <span v-else class="font-mono font-bold text-sm" :class="stockBajo(insumo) ? 'text-red-600' : 'text-slate-800'">
                             {{ insumo.stock_actual }}
                           </span>
                         </td>
                         <td class="py-4.5 px-6 text-center font-mono text-slate-400">
-                          {{ insumo.stock_minimo || 10 }}
+                          {{ insumo.control_manual ? '—' : (insumo.stock_minimo || 10) }}
                         </td>
                         <td class="py-4.5 px-6 text-end">
                           <div class="flex items-center justify-end gap-2">
@@ -394,6 +395,19 @@
                 </button>
               </div>
 
+              <div v-if="recetasPorTalla.length > 0" class="bg-indigo-50 border border-indigo-200 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h3 class="font-bold text-indigo-900 text-sm">Tienes {{ recetasPorTalla.length }} recetas de camiseta separadas por talla</h3>
+                  <p class="text-xs text-indigo-800 mt-1">Se reemplazan por dos: sencilla y doble estampado. Las anteriores quedan archivadas, no se borran, y tus pedidos abiertos siguen funcionando.</p>
+                </div>
+                <button @click="unificarCamisetas" class="py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shrink-0 cursor-pointer transition">Unificar camisetas</button>
+              </div>
+
+              <label v-if="productosArchivados > 0" class="flex items-center gap-2 text-xs font-semibold text-slate-500 cursor-pointer w-max">
+                <input type="checkbox" v-model="verArchivados" class="w-4 h-4 rounded border-slate-300">
+                Mostrar recetas archivadas ({{ productosArchivados }})
+              </label>
+
               <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
                 <div v-if="productos.length === 0" class="col-span-full bg-white py-14 rounded-xl border border-slate-200 shadow-sm text-center text-slate-400">
                   <i class="fas fa-vial text-4xl mb-3 text-slate-300 block animate-pulse"></i>
@@ -401,10 +415,10 @@
                   <p class="text-sm text-slate-500 mt-1">Crea tu primer producto personalizado y asigna materias primas consumibles.</p>
                 </div>
                 
-                <div v-for="prod in productos" :key="prod.id" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between hover:shadow-md transition duration-200">
+                <div v-for="prod in catalogoVisible" :key="prod.id" :class="{'opacity-60': prod.archivado}" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between hover:shadow-md transition duration-200">
                   <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                     <div>
-                      <h3 class="text-base font-bold text-slate-800">{{ prod.nombre }}</h3>
+                      <h3 class="text-base font-bold text-slate-800">{{ prod.nombre }} <span v-if="prod.archivado" class="text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded align-middle">Archivada</span></h3>
                       <p class="text-[11px] font-mono text-slate-400 mt-0.5">Clave: {{ prod.id }}</p>
                     </div>
                     <div class="flex items-center gap-1.5">
@@ -413,6 +427,9 @@
                       </button>
                       <button @click="openProductoModal(prod)" class="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 flex items-center justify-center border border-indigo-100 cursor-pointer transition">
                         <i class="fas fa-pencil-alt text-xs"></i>
+                      </button>
+                      <button @click="alternarArchivado(prod)" class="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-600 flex items-center justify-center border border-amber-100 cursor-pointer transition" :title="prod.archivado ? 'Volver a mostrar en el catálogo' : 'Archivar (ocultar sin borrar)'">
+                        <i class="fas text-xs" :class="prod.archivado ? 'fa-box-open' : 'fa-box-archive'"></i>
                       </button>
                       <button @click="confirmDeleteProducto(prod)" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center border border-red-100 cursor-pointer transition">
                         <i class="fas fa-trash-can text-xs"></i>
@@ -832,6 +849,133 @@
                 </div>
               </div>
             </section>
+            <section v-if="currentTab === 'contabilidad'" class="space-y-6">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Ventas en Sitio e Ingresos</h1>
+                  <p class="text-slate-500 text-sm">Lo que entra en eventos, lo que entra por encargos y el total de la empresa cada mes.</p>
+                </div>
+                <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-sm shrink-0">
+                  <i class="fas fa-calendar-day text-indigo-500 text-sm"></i>
+                  <select v-model="mesContable" aria-label="Mes" class="bg-transparent border-none text-slate-700 text-sm font-semibold focus:ring-0 outline-none cursor-pointer pr-4">
+                    <option v-for="m in resumenPorMes" :key="m.clave" :value="m.clave">{{ nombreMes(m.clave) }}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                  <span class="text-xs font-medium text-slate-500 uppercase tracking-wider block">Ventas en sitio</span>
+                  <span class="text-2xl font-bold text-slate-900 block mt-1 font-mono">{{ money(resumenMes.sitio) }}</span>
+                  <span class="text-xs text-slate-500 mt-1 block">Bre-B {{ money(resumenMes.breb) }} · Efectivo {{ money(resumenMes.efectivo) }}</span>
+                </div>
+                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                  <span class="text-xs font-medium text-slate-500 uppercase tracking-wider block">Encargos e internet</span>
+                  <span class="text-2xl font-bold text-slate-900 block mt-1 font-mono">{{ money(resumenMes.encargos) }}</span>
+                  <span class="text-xs text-slate-500 mt-1 block">{{ resumenMes.facturas }} facturas del gestor</span>
+                </div>
+                <div class="bg-indigo-600 p-5 rounded-xl shadow-sm text-white">
+                  <span class="text-xs font-medium text-indigo-100 uppercase tracking-wider block">Ingresos totales de la empresa</span>
+                  <span class="text-2xl font-bold block mt-1 font-mono">{{ money(resumenMes.total) }}</span>
+                  <span class="text-xs text-indigo-100 mt-1 block">Dinero que entró, sin restar costos</span>
+                </div>
+              </div>
+
+              <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 class="font-bold text-emerald-900 text-sm">Reparto de fin de mes (solo encargos e internet)</h3>
+                  <p class="text-xs text-emerald-800 mt-1">Ganancia de {{ money(resumenMes.ganancia) }} después de costos. Las ventas en sitio no entran aquí porque ya se dividen al otro día.</p>
+                </div>
+                <div class="sm:text-right shrink-0">
+                  <span class="text-xs font-semibold text-emerald-800 block">50% para cada uno</span>
+                  <span class="text-2xl font-bold font-mono text-emerald-900">{{ money(Math.round(resumenMes.ganancia / 2)) }}</span>
+                </div>
+              </div>
+              <p v-if="abonosAbiertos > 0" class="text-xs text-slate-500">Hay {{ money(abonosAbiertos) }} en abonos de pedidos abiertos. Se suman al mes en que factures cada pedido.</p>
+
+              <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+                <form @submit.prevent="guardarVentaSitio" class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                  <h3 class="text-base font-bold text-slate-900">{{ sitioForm.id ? 'Editar venta en sitio' : 'Registrar venta en sitio' }}</h3>
+                  <div>
+                    <label for="sitio-fecha" class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Fecha</label>
+                    <input id="sitio-fecha" v-model="sitioForm.fecha" type="date" required class="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition duration-150">
+                  </div>
+                  <div>
+                    <label for="sitio-evento" class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Evento o lugar (opcional)</label>
+                    <input id="sitio-evento" v-model="sitioForm.evento" type="text" placeholder="Ej. Feria del parque" class="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition duration-150">
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label for="sitio-breb" class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Bre-B ($)</label>
+                      <input id="sitio-breb" v-model="sitioForm.breb" type="number" min="0" step="any" inputmode="numeric" placeholder="0" class="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition duration-150">
+                    </div>
+                    <div>
+                      <label for="sitio-efectivo" class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Efectivo ($)</label>
+                      <input id="sitio-efectivo" v-model="sitioForm.efectivo" type="number" min="0" step="any" inputmode="numeric" placeholder="0" class="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition duration-150">
+                    </div>
+                  </div>
+                  <div>
+                    <label for="sitio-notas" class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Notas (opcional)</label>
+                    <input id="sitio-notas" v-model="sitioForm.notas" type="text" class="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition duration-150">
+                  </div>
+                  <p class="flex justify-between text-sm font-semibold text-slate-700"><span>Total del día</span><span class="font-mono">{{ money(sitioFormTotal) }}</span></p>
+                  <p v-if="sitioError" role="alert" class="text-xs font-semibold text-red-700 bg-red-50 border border-red-100 rounded-lg p-3">{{ sitioError }}</p>
+                  <p v-if="sitioAviso" role="status" class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg p-3">{{ sitioAviso }}</p>
+                  <div class="flex gap-2">
+                    <button v-if="sitioForm.id" type="button" @click="limpiarSitioForm" class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl font-semibold text-sm cursor-pointer transition">Cancelar</button>
+                    <button type="submit" :disabled="sitioGuardando" class="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl text-sm cursor-pointer transition">{{ sitioForm.id ? 'Guardar cambios' : 'Guardar venta' }}</button>
+                  </div>
+                </form>
+
+                <div class="xl:col-span-2 space-y-6 min-w-0">
+                  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <h3 class="text-base font-bold text-slate-900 p-5 pb-3">Ventas en sitio de {{ nombreMes(mesContable) }}</h3>
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-left text-sm">
+                        <thead class="bg-slate-50 text-[10px] uppercase text-slate-500 font-bold border-y border-slate-200">
+                          <tr><th class="px-5 py-3">Fecha</th><th class="px-5 py-3">Evento</th><th class="px-5 py-3 text-right">Bre-B</th><th class="px-5 py-3 text-right">Efectivo</th><th class="px-5 py-3 text-right">Total</th><th class="px-5 py-3 text-right">Acciones</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                          <tr v-if="ventasSitioMes.length === 0"><td colspan="6" class="py-10 text-center text-slate-500">Todavía no hay ventas en sitio este mes.</td></tr>
+                          <tr v-for="v in ventasSitioMes" :key="v.id" class="hover:bg-slate-50/80">
+                            <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ formatDateStrict(v.fecha) }}</td>
+                            <td class="px-5 py-3 text-slate-700 font-medium">{{ v.evento || 'Sin nombre' }}<p v-if="v.notas" class="text-xs text-slate-500 font-normal">{{ v.notas }}</p></td>
+                            <td class="px-5 py-3 text-right font-mono text-slate-600">{{ money(v.breb) }}</td>
+                            <td class="px-5 py-3 text-right font-mono text-slate-600">{{ money(v.efectivo) }}</td>
+                            <td class="px-5 py-3 text-right font-mono font-bold text-slate-800">{{ money(v.total) }}</td>
+                            <td class="px-5 py-3">
+                              <div class="flex justify-end gap-2">
+                                <button @click="editarVentaSitio(v)" aria-label="Editar" title="Editar" class="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-100 cursor-pointer transition"><i class="fas fa-pencil-alt text-xs"></i></button>
+                                <button @click="eliminarVentaSitio(v)" aria-label="Eliminar" title="Eliminar" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-100 cursor-pointer transition"><i class="fas fa-trash-can text-xs"></i></button>
+                              </div>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <h3 class="text-base font-bold text-slate-900 p-5 pb-3">Mes a mes</h3>
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-left text-sm">
+                        <thead class="bg-slate-50 text-[10px] uppercase text-slate-500 font-bold border-y border-slate-200">
+                          <tr><th class="px-5 py-3">Mes</th><th class="px-5 py-3 text-right">En sitio</th><th class="px-5 py-3 text-right">Encargos</th><th class="px-5 py-3 text-right">Total empresa</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                          <tr v-for="m in resumenPorMes" :key="m.clave" @click="mesContable = m.clave" class="cursor-pointer hover:bg-slate-50/80" :class="{'bg-indigo-50': m.clave === mesContable}">
+                            <td class="px-5 py-3 font-medium text-slate-700 whitespace-nowrap">{{ nombreMes(m.clave) }}</td>
+                            <td class="px-5 py-3 text-right font-mono text-slate-600">{{ money(m.sitio) }}</td>
+                            <td class="px-5 py-3 text-right font-mono text-slate-600">{{ money(m.encargos) }}</td>
+                            <td class="px-5 py-3 text-right font-mono font-bold text-slate-800">{{ money(m.total) }}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
             <section v-if="currentTab === 'movimientos'" class="space-y-6">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
@@ -1117,6 +1261,7 @@
                 <select v-model="insumoModal.data.unidad_medida" class="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-100/50 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white cursor-pointer transition">
                   <option value="gramos">gramos (g)</option>
                   <option value="cm2">cm2 (área)</option>
+                  <option value="cm lineal">cm lineal (largo de rollo)</option>
                   <option value="unidad">unidad (u)</option>
                 </select>
               </div>
@@ -1127,7 +1272,12 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-4">
+            <label class="flex items-start gap-2 cursor-pointer bg-sky-50 border border-sky-100 rounded-xl p-3">
+              <input type="checkbox" v-model="insumoModal.data.control_manual" class="w-4 h-4 mt-0.5 text-indigo-600 rounded border-slate-300">
+              <span class="text-xs text-slate-600"><b class="text-slate-700">Llevo este inventario de forma manual.</b> Su costo cuenta en las recetas, pero el gestor no descuenta stock, no alerta y no bloquea ventas.</span>
+            </label>
+
+            <div v-if="!insumoModal.data.control_manual" class="grid grid-cols-2 gap-4">
               <div>
                 <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Stock Almacén</label>
                 <input v-model.number="insumoModal.data.stock_actual" type="number" placeholder="1000" class="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-100/50 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
@@ -1345,7 +1495,7 @@
               <select v-model="movimientoModal.data.insumoId" class="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-100/50 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white cursor-pointer transition">
                 <option value="" disabled>Selecciona la materia prima...</option>
                 <option v-for="ins in insumos" :key="ins.id" :value="ins.id">
-                  {{ ins.nombre }} (Stock: {{ ins.stock_actual }} {{ ins.unidad_medida }})
+                  {{ ins.nombre }} ({{ ins.control_manual ? 'Inventario manual, en' : 'Stock: ' + ins.stock_actual }} {{ ins.unidad_medida }})
                 </option>
               </select>
             </div>
@@ -1423,6 +1573,7 @@
             { id: 'cotizaciones', name: 'Historial Cotizaciones', icon: 'fa-file-invoice' },
             { id: 'facturas', name: 'Historial de Ventas (Facturas)', icon: 'fa-file-lines' },
             { id: 'encargos', name: 'Gestión de Pedidos', icon: 'fa-clipboard-list' },
+            { id: 'contabilidad', name: 'Ventas en Sitio e Ingresos', icon: 'fa-store' },
             { id: 'movimientos', name: 'Ajustes y Mermas', icon: 'fa-scale-unbalanced' },
             { id: 'config', name: 'Ajustes', icon: 'fa-gears' },
           ];
@@ -1442,6 +1593,7 @@
           const cotizaciones = ref([]);
           const movimientos = ref([]);
           const encargos = ref([]);
+          const ventasSitio = ref([]);
           const posPagoCompleto = ref(true);
           const posAbono = ref(0);
           const editingEncargoId = ref(null);
@@ -1767,11 +1919,14 @@
           });
 
           const lowStockInsumos = computed(() => {
-            return insumos.value.filter(ins => {
-              const th = ins.stock_minimo !== undefined ? ins.stock_minimo : 10;
-              return ins.stock_actual <= th;
-            });
+            return insumos.value.filter(stockBajo);
           });
+
+          function stockBajo(ins) {
+            if (ins.control_manual) return false;
+            const th = ins.stock_minimo !== undefined ? ins.stock_minimo : 10;
+            return ins.stock_actual <= th;
+          }
 
           const lowStockCount = computed(() => lowStockInsumos.value.length);
 
@@ -1817,7 +1972,7 @@
           });
 
           const filteredPOSProducts = computed(() => {
-            let list = productos.value;
+            let list = productos.value.filter(p => !p.archivado);
             if (posSearchQuery.value.trim()) {
               const q = posSearchQuery.value.toLowerCase();
               list = list.filter(p => p.nombre.toLowerCase().includes(q) || p.id.toLowerCase().includes(q));
@@ -1925,12 +2080,15 @@
           });
 
           // Sirve para líneas del carrito (productoId) y líneas guardadas (id).
+          // Los insumos de control manual no mueven stock, así que no entran en el consumo.
           function calcularConsumo(lineas) {
             const consumo = {};
+            const manuales = new Set(insumos.value.filter(i => i.control_manual).map(i => i.id));
             lineas.forEach(linea => {
               const prod = findProducto(linea.productoId !== undefined ? linea.productoId : linea.id);
               if (prod && prod.receta) {
                 prod.receta.forEach(ing => {
+                  if (manuales.has(ing.insumoId)) return;
                   consumo[ing.insumoId] = (consumo[ing.insumoId] || 0) + (ing.cantidad || 0) * linea.cantidad;
                 });
               }
@@ -2229,6 +2387,136 @@
             }
           }
 
+          // ----- Ventas en sitio: viven en su propia colección y nunca entran en 'ventas' -----
+          function claveMes(fecha) {
+            const d = new Date(fecha);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          }
+
+          function fechaInput(fecha) {
+            const d = new Date(fecha);
+            return `${claveMes(d)}-${String(d.getDate()).padStart(2, '0')}`;
+          }
+
+          function nombreMes(clave) {
+            const [y, m] = clave.split('-').map(Number);
+            const txt = new Date(y, m - 1, 1).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
+            return txt.charAt(0).toUpperCase() + txt.slice(1);
+          }
+
+          const mesContable = ref(claveMes(new Date()));
+          const sitioError = ref('');
+          const sitioAviso = ref('');
+          const sitioGuardando = ref(false);
+          const sitioForm = reactive({ id: null, fecha: fechaInput(new Date()), evento: '', breb: '', efectivo: '', notas: '' });
+          const sitioFormTotal = computed(() => (Number(sitioForm.breb) || 0) + (Number(sitioForm.efectivo) || 0));
+
+          function mensajeErrorSitio(err) {
+            return err.code === 'permission-denied'
+              ? "Firebase todavía no permite usar las ventas en sitio. Falta agregar la regla de la colección 'ventas_sitio' en la consola de Firebase. Agrégala y luego recarga la página."
+              : 'Error con las ventas en sitio: ' + err.message;
+          }
+
+          function limpiarSitioForm() {
+            Object.assign(sitioForm, { id: null, fecha: fechaInput(new Date()), evento: '', breb: '', efectivo: '', notas: '' });
+          }
+
+          function editarVentaSitio(v) {
+            sitioAviso.value = '';
+            Object.assign(sitioForm, { id: v.id, fecha: fechaInput(v.fecha), evento: v.evento || '', breb: v.breb || '', efectivo: v.efectivo || '', notas: v.notas || '' });
+          }
+
+          async function guardarVentaSitio() {
+            sitioError.value = '';
+            sitioAviso.value = '';
+            const breb = Number(sitioForm.breb) || 0;
+            const efectivo = Number(sitioForm.efectivo) || 0;
+            if (!sitioForm.fecha) { sitioError.value = 'Elige la fecha de la venta.'; return; }
+            if (breb < 0 || efectivo < 0 || breb + efectivo <= 0) { sitioError.value = 'Escribe cuánto entró por Bre-B, en efectivo o ambos.'; return; }
+
+            // Mediodía local: así la fecha no se corre de día ni de mes por la zona horaria.
+            const [y, m, d] = sitioForm.fecha.split('-').map(Number);
+            const registro = {
+              id: sitioForm.id || 'sitio_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+              fecha: new Date(y, m - 1, d, 12).toISOString(),
+              evento: sitioForm.evento.trim(),
+              breb,
+              efectivo,
+              total: breb + efectivo,
+              notas: sitioForm.notas.trim()
+            };
+
+            sitioGuardando.value = true;
+            try {
+              if (isDemoMode.value) {
+                const idx = ventasSitio.value.findIndex(v => v.id === registro.id);
+                if (idx !== -1) ventasSitio.value[idx] = registro;
+                else ventasSitio.value.push(registro);
+                persistLocalData();
+              } else {
+                await db.value.collection('ventas_sitio').doc(registro.id).set(registro);
+              }
+              sitioAviso.value = `Guardado: ${money(registro.total)} del ${formatDateStrict(registro.fecha)}.`;
+              mesContable.value = claveMes(registro.fecha);
+              limpiarSitioForm();
+            } catch (err) {
+              sitioError.value = mensajeErrorSitio(err);
+            } finally {
+              sitioGuardando.value = false;
+            }
+          }
+
+          async function eliminarVentaSitio(v) {
+            if (!confirm(`¿Eliminar la venta en sitio de ${money(v.total)} del ${formatDateStrict(v.fecha)}?`)) return;
+            sitioAviso.value = '';
+            try {
+              if (isDemoMode.value) {
+                ventasSitio.value = ventasSitio.value.filter(x => x.id !== v.id);
+                persistLocalData();
+              } else {
+                await db.value.collection('ventas_sitio').doc(v.id).delete();
+              }
+              if (sitioForm.id === v.id) limpiarSitioForm();
+            } catch (err) {
+              sitioError.value = mensajeErrorSitio(err);
+            }
+          }
+
+          const mesVacio = clave => ({ clave, breb: 0, efectivo: 0, sitio: 0, encargos: 0, ganancia: 0, facturas: 0, total: 0 });
+
+          const resumenPorMes = computed(() => {
+            const meses = {};
+            const mes = fecha => {
+              const clave = claveMes(fecha);
+              return meses[clave] || (meses[clave] = mesVacio(clave));
+            };
+            ventas.value.forEach(v => {
+              const m = mes(v.fecha);
+              const total = Number(v.total_venta) || 0;
+              m.encargos += total;
+              m.ganancia += v.total_ganancia !== undefined ? Number(v.total_ganancia) || 0 : total - (Number(v.total_costo) || 0);
+              m.facturas++;
+            });
+            ventasSitio.value.forEach(v => {
+              const m = mes(v.fecha);
+              m.breb += Number(v.breb) || 0;
+              m.efectivo += Number(v.efectivo) || 0;
+              m.sitio += Number(v.total) || 0;
+            });
+            mes(new Date());
+            return Object.values(meses)
+              .map(m => ({ ...m, total: m.sitio + m.encargos }))
+              .sort((a, b) => b.clave.localeCompare(a.clave));
+          });
+
+          const resumenMes = computed(() => resumenPorMes.value.find(m => m.clave === mesContable.value) || mesVacio(mesContable.value));
+
+          const ventasSitioMes = computed(() => ventasSitio.value
+            .filter(v => claveMes(v.fecha) === mesContable.value)
+            .sort((a, b) => new Date(b.fecha) - new Date(a.fecha)));
+
+          const abonosAbiertos = computed(() => encargos.value.reduce((sum, e) => sum + (Number(e.abono) || 0), 0));
+
           function openMovimientoModal() {
             movimientoModal.data = { tipo: 'merma', insumoId: '', cantidad: null, notas: '' };
             movimientoModal.open = true;
@@ -2244,7 +2532,8 @@
             const ism = insumos.value.find(i => i.id === data.insumoId);
             if (!ism) return;
 
-            if (data.cantidad > ism.stock_actual) {
+            const mueveStock = !ism.control_manual;
+            if (mueveStock && data.cantidad > ism.stock_actual) {
               alert(`Solo tienes ${ism.stock_actual} ${ism.unidad_medida} disponibles.`);
               return;
             }
@@ -2263,9 +2552,10 @@
               costo_total: costo_total,
               notas: data.notas.trim()
             };
+            if (!mueveStock) movDoc.sin_stock = true;
 
             if (isDemoMode.value) {
-              ism.stock_actual -= data.cantidad;
+              if (mueveStock) ism.stock_actual -= data.cantidad;
               movimientos.value.push(movDoc);
               persistLocalData();
               movimientoModal.open = false;
@@ -2278,10 +2568,11 @@
                 const movRef = db.value.collection('movimientos').doc(currentId);
                 batch.set(movRef, movDoc);
 
-                const insRef = db.value.collection('insumos').doc(data.insumoId);
-                batch.update(insRef, {
-                  stock_actual: firebase.firestore.FieldValue.increment(-data.cantidad)
-                });
+                if (mueveStock) {
+                  batch.update(db.value.collection('insumos').doc(data.insumoId), {
+                    stock_actual: firebase.firestore.FieldValue.increment(-data.cantidad)
+                  });
+                }
 
                 await batch.commit();
                 movimientoModal.open = false;
@@ -2295,12 +2586,14 @@
           }
 
           async function deleteMovimiento(mov) {
-            const c = confirm(`¿Revertir este movimiento? Se devolverán ${mov.cantidad} ${mov.unidad} de ${mov.nombre_insumo} al inventario.`);
+            const c = confirm(mov.sin_stock
+              ? `¿Eliminar este movimiento de ${mov.nombre_insumo}? Su inventario es manual, no se devuelve stock.`
+              : `¿Revertir este movimiento? Se devolverán ${mov.cantidad} ${mov.unidad} de ${mov.nombre_insumo} al inventario.`);
             if (!c) return;
 
             if (isDemoMode.value) {
               const ism = insumos.value.find(i => i.id === mov.insumoId);
-              if (ism) ism.stock_actual += mov.cantidad;
+              if (ism && !mov.sin_stock) ism.stock_actual += mov.cantidad;
               movimientos.value = movimientos.value.filter(m => m.id !== mov.id);
               persistLocalData();
             } else {
@@ -2311,10 +2604,11 @@
                 const movRef = db.value.collection('movimientos').doc(mov.id);
                 batch.delete(movRef);
 
-                const insRef = db.value.collection('insumos').doc(mov.insumoId);
-                batch.update(insRef, {
-                  stock_actual: firebase.firestore.FieldValue.increment(mov.cantidad)
-                });
+                if (!mov.sin_stock) {
+                  batch.update(db.value.collection('insumos').doc(mov.insumoId), {
+                    stock_actual: firebase.firestore.FieldValue.increment(mov.cantidad)
+                  });
+                }
 
                 await batch.commit();
               } catch (err) {
@@ -2363,6 +2657,7 @@
                     cotizaciones.value = [];
                     movimientos.value = [];
                     encargos.value = [];
+                    ventasSitio.value = [];
                   }
                   appLoading.value = false;
                 });
@@ -2388,6 +2683,8 @@
             const localQuotes = localStorage.getItem('manuf_cotizaciones');
             const localMovs = localStorage.getItem('manuf_movimientos');
             const localEncargos = localStorage.getItem('manuf_encargos');
+
+            ventasSitio.value = JSON.parse(localStorage.getItem('manuf_ventas_sitio') || '[]');
 
             if (localIns && localProds && localVents && localQuotes && localMovs) {
               insumos.value = JSON.parse(localIns);
@@ -2415,6 +2712,7 @@
             localStorage.setItem('manuf_cotizaciones', JSON.stringify(cotizaciones.value));
             localStorage.setItem('manuf_movimientos', JSON.stringify(movimientos.value));
             localStorage.setItem('manuf_encargos', JSON.stringify(encargos.value));
+            localStorage.setItem('manuf_ventas_sitio', JSON.stringify(ventasSitio.value));
           }
 
           let unsubscribeInsumos = null;
@@ -2423,6 +2721,7 @@
           let unsubscribeCotizaciones = null;
           let unsubscribeMovimientos = null;
           let unsubscribeEncargos = null;
+          let unsubscribeVentasSitio = null;
 
           function subscribeToFirestore() {
             if (!db.value || !user.value) return;
@@ -2461,6 +2760,12 @@
               snap.forEach(doc => list.push({ id: doc.id, ...doc.data() }));
               encargos.value = list;
             }, err => console.error('Fallo de lectura en Encargos: ' + err.message));
+            sitioError.value = '';
+            unsubscribeVentasSitio = db.value.collection('ventas_sitio').onSnapshot(snap => {
+              const list = [];
+              snap.forEach(doc => list.push({ id: doc.id, ...doc.data() }));
+              ventasSitio.value = list;
+            }, err => { sitioError.value = mensajeErrorSitio(err); });
           }
 
           function clearFirestoreSubscriptions() {
@@ -2470,6 +2775,7 @@
             if (unsubscribeCotizaciones) unsubscribeCotizaciones();
             if (unsubscribeMovimientos) unsubscribeMovimientos();
             if (unsubscribeEncargos) unsubscribeEncargos();
+            if (unsubscribeVentasSitio) unsubscribeVentasSitio();
           }
 
           async function signInWithGoogle() {
@@ -2588,6 +2894,7 @@
           async function duplicateProducto(prod) {
             const copy = JSON.parse(JSON.stringify(prod));
             copy.id = 'prod_' + Date.now().toString(36);
+            delete copy.archivado;
             copy.nombre = copy.nombre + ' (Copia)';
             
             if (isDemoMode.value) {
@@ -2598,6 +2905,68 @@
                 appLoading.value = true;
                 await db.value.collection('productos').doc(copy.id).set(copy);
               } catch (e) { alert("Error: " + e.message); } finally { appLoading.value = false; }
+            }
+          }
+
+          const verArchivados = ref(false);
+          const productosArchivados = computed(() => productos.value.filter(p => p.archivado).length);
+          const catalogoVisible = computed(() => productos.value.filter(p => verArchivados.value || !p.archivado));
+
+          async function alternarArchivado(prod) {
+            const archivado = !prod.archivado;
+            if (isDemoMode.value) {
+              prod.archivado = archivado;
+              persistLocalData();
+            } else {
+              try {
+                await db.value.collection('productos').doc(prod.id).update({ archivado });
+              } catch (e) { alert("Error: " + e.message); }
+            }
+          }
+
+          const recetasPorTalla = computed(() => productos.value.filter(p =>
+            !p.archivado && /^camiseta (sencilla|doble estampado) talla\b/i.test(p.nombre || '')
+          ));
+
+          // DTF: metro de 58 x 100 cm a $23.000 = $230 por cm de largo. Un estampado de 32 x 38 ocupa 32 cm
+          // de largo, porque dos no caben lado a lado en los 58 cm de ancho.
+          async function unificarCamisetas() {
+            const viejas = recetasPorTalla.value;
+            const nuevosInsumos = [
+              { id: 'ins_camiseta_unisex', nombre: 'Camiseta unisex (cualquier talla)', unidad_medida: 'unidad', costo_por_unidad: 14000, stock_actual: 0, stock_minimo: 0, control_manual: true },
+              { id: 'ins_dtf_lineal', nombre: 'DTF textil (rollo de 58 cm)', unidad_medida: 'cm lineal', costo_por_unidad: 230, stock_actual: 0, stock_minimo: 0, control_manual: true }
+            ].filter(n => !insumos.value.some(i => i.id === n.id));
+            const receta = cm => [{ insumoId: 'ins_camiseta_unisex', cantidad: 1 }, { insumoId: 'ins_dtf_lineal', cantidad: cm }];
+            const nuevosProductos = [
+              { id: 'prod_camiseta_sencilla', nombre: 'Camiseta Personalizada Unisex', precio_venta: 28000, costo_operativo: 1000, unidades_por_paquete: 1, receta: receta(32) },
+              { id: 'prod_camiseta_doble', nombre: 'Camiseta Personalizada Unisex Doble Estampado', precio_venta: 35000, costo_operativo: 1000, unidades_por_paquete: 1, receta: receta(64) }
+            ].filter(n => !productos.value.some(p => p.id === n.id));
+
+            // Los insumos que solo usaban esas recetas pasan a control manual para que dejen de alertar.
+            const idsViejas = new Set(viejas.map(p => p.id));
+            const usadosPorOtras = new Set(productos.value.filter(p => !p.archivado && !idsViejas.has(p.id)).flatMap(p => (p.receta || []).map(r => r.insumoId)));
+            const usadosPorViejas = new Set(viejas.flatMap(p => (p.receta || []).map(r => r.insumoId)));
+            const aManual = insumos.value.filter(i => usadosPorViejas.has(i.id) && !usadosPorOtras.has(i.id));
+
+            const ok = confirm(`Se crean dos recetas: sencilla ($28.000) y doble estampado ($35.000). Puedes editar sus precios después.\n\nSe archivan ${viejas.length}:\n${viejas.map(p => '- ' + p.nombre).join('\n')}\n\nPasan a inventario manual ${aManual.length} insumos:\n${aManual.map(i => '- ' + i.nombre).join('\n')}\n\n¿Continuar?`);
+            if (!ok) return;
+
+            if (isDemoMode.value) {
+              insumos.value.push(...nuevosInsumos);
+              productos.value.push(...nuevosProductos);
+              viejas.forEach(p => { p.archivado = true; });
+              aManual.forEach(i => { i.control_manual = true; });
+              persistLocalData();
+            } else {
+              try {
+                appLoading.value = true;
+                const batch = db.value.batch();
+                nuevosInsumos.forEach(i => batch.set(db.value.collection('insumos').doc(i.id), i));
+                nuevosProductos.forEach(p => batch.set(db.value.collection('productos').doc(p.id), p));
+                viejas.forEach(p => batch.update(db.value.collection('productos').doc(p.id), { archivado: true }));
+                aManual.forEach(i => batch.update(db.value.collection('insumos').doc(i.id), { control_manual: true }));
+                await batch.commit();
+              } catch (e) { alert("Error unificando camisetas: " + e.message); } finally { appLoading.value = false; }
             }
           }
 
@@ -3054,6 +3423,7 @@
               cotizaciones.value = JSON.parse(JSON.stringify(demoCotizaciones));
               movimientos.value = [];
               encargos.value = [];
+              ventasSitio.value = [];
               persistLocalData();
               alert("Base de datos local reestablecida.");
             } else {
@@ -3240,6 +3610,28 @@
             openMovimientoModal,
             processMovimiento,
             deleteMovimiento,
+            stockBajo,
+            verArchivados,
+            productosArchivados,
+            catalogoVisible,
+            alternarArchivado,
+            recetasPorTalla,
+            unificarCamisetas,
+            mesContable,
+            nombreMes,
+            resumenPorMes,
+            resumenMes,
+            ventasSitioMes,
+            abonosAbiertos,
+            sitioForm,
+            sitioFormTotal,
+            sitioError,
+            sitioAviso,
+            sitioGuardando,
+            guardarVentaSitio,
+            editarVentaSitio,
+            eliminarVentaSitio,
+            limpiarSitioForm,
             openPdfPreview,
             downloadPdf,
             saveEmpresaConfig,
